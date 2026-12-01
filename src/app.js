@@ -1,4 +1,4 @@
-import {prayerFor, prayerGlyph} from './plant-prayer.js?v=2';
+import {prayerFor, prayerGlyph} from './plant-prayer.js?v=3';
 import {life, axes, advance, archiveEntry} from './life.js?v=16';
 import {ornament, loadingOrnament, axisButtons, driftingSilhouettes} from './ornament.js?v=10';
 import {createHomeMotion} from './home-motion.js?v=1';
@@ -413,19 +413,24 @@ async function bloomPrayer() {
   dialog.showModal();
   const status=dialog.querySelector('.prayer-status');
   try {
-    const {glyphs,live}=await prayerGlyph(profile,sentence);
+    const {stems,live}=await prayerGlyph(profile,sentence);
     if (!dialog.open || !dialog.isConnected) return;
     const glyph=dialog.querySelector('.prayer-glyph');
-    glyph.innerHTML=glyphs.map(svg=>'<div class="prayer-cell">'+svg+'</div>').join('');
-    glyph.style.setProperty('--glyph-count',glyphs.length);
+    glyph.innerHTML=stems.map(({svg,count})=>'<div class="prayer-cell" style="--modules:'+count+'">'+svg+'</div>').join('');
+    glyph.style.setProperty('--tallest-stem',stems[0].count);
     status.textContent=live?'':'번역 서버에 연결하지 못해 기본 식물언어 기도를 피웠습니다.';
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const cells=[...glyph.children];
-      const animations=cells.map((cell,index)=>cell.animate([
-        {clipPath:'inset(100% -20% 0)',opacity:0},
-        {clipPath:'inset(65% -20% 0)',opacity:.56,offset:.44},
-        {clipPath:'inset(-12% -20%)',opacity:1}
-      ],{duration:6500,delay:index*5500/Math.max(1,cells.length-1),easing:'ease-in-out',fill:'both'}));
+      const moduleDuration=1900;
+      let delay=0;
+      const animations=[...glyph.children].map((cell,index)=>{
+        const duration=stems[index].count*moduleDuration;
+        const animation=cell.animate([
+          {clipPath:'inset(100% -30% 0)'},
+          {clipPath:'inset(-2% -30% -12%)'}
+        ],{duration,delay,easing:'linear',fill:'both'});
+        delay+=duration;
+        return animation;
+      });
       dialog.addEventListener('close',()=>animations.forEach(animation=>animation.cancel()),{once:true});
       await Promise.allSettled(animations.map(animation=>animation.finished));
       animations.forEach(animation=>animation.cancel());
