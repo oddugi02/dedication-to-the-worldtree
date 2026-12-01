@@ -1,3 +1,4 @@
+import {prayerFor, prayerGlyph} from './plant-prayer.js?v=1';
 import {life, axes, advance, archiveEntry} from './life.js?v=16';
 import {ornament, loadingOrnament, axisButtons, driftingSilhouettes} from './ornament.js?v=10';
 import {createHomeMotion} from './home-motion.js?v=1';
@@ -14,6 +15,7 @@ const sessionKey = 'world-tree:checkpoint:1';
 const entryPrefix = archiveKey + ':';
 let records = [];
 let checkpoint = read(sessionKey, null);
+let prayerDone = false;
 let view, person, stage = 0, segment = 0, people = [], world, enginePromise, retry;
 let storageFailed = false;
 let ambient, germinationTimer;
@@ -50,7 +52,7 @@ function notice(message = '') {
   status.textContent = storageFailed ? '브라우저에 기록을 저장할 수 없습니다. ' + message : message;
 }
 function remember() {
-  checkpoint = {person,stage,segment};
+  checkpoint = {person,stage,segment,prayerDone};
   save(sessionKey, checkpoint);
 }
 const button = (action, text, cls = 'quiet') => '<button type="button" class="'+cls+(action.startsWith('back')?' back-link':'')+'" data-action="'+action+'">'+text+'</button>';
@@ -281,6 +283,7 @@ function lives(index=0, focus=true) {
   if (!people.length) generate();
   person = people[index];
   stage = segment = 0;
+  prayerDone = false;
   show('lives','<section class="layout">'+heading('봉헌할 삶')+'<p class="lede">한 사람을 선택해, 장식에 남은 삶을 살펴보세요.</p><div class="two-columns"><div>'+list(people,person,'person')+button('shuffle','다른 인물 보기')+'</div><article class="detail"><h2>'+html(person.name)+'</h2><p class="meta">'+meta(person)+'</p>'+story(person)+button('ornament','이 삶의 장식 보기','primary')+'</article></div></section>',{focus});
   if (!focus) app.querySelector('[data-index="'+index+'"]')?.focus({preventScroll:true});
 }
@@ -300,7 +303,9 @@ function design() {
 }
 function altar(ready=false, focus=true) {
   const phases = [['take','장식 집기','장식을 눌러 집으세요.'],['place','제단에 놓기','제단 중앙의 원형 홈에 장식을 놓으세요.'],['offer','봉헌하기','봉헌자 이름을 입력하고 봉헌하기를 누르세요.']];
-  const [action,label,copy] = phases[Math.min(stage,2)];
+  const [action,label,copy] = stage===1 && !prayerDone
+    ? ['prayer','기도 피우기','제단에 장식을 놓기 전에, 이 삶의 기도를 피우세요.']
+    : phases[Math.min(stage,2)];
   const name = app.querySelector('#officiant-name')?.value ?? '';
   const form = ready && stage===2
     ? '<form id="offering-form" class="officiant-form"><label for="officiant-name">봉헌자 이름</label><div><span>관리자</span><input id="officiant-name" name="officiant" type="text" required autocomplete="name" maxlength="40" placeholder="이름 입력" value="'+html(name)+'"><button type="submit" class="primary offer-button" disabled>'+label+'</button></div></form>'
@@ -353,7 +358,7 @@ function errorView(error) {
   notice();
 }
 async function engine() {
-  enginePromise ??= import('./scene.js?v=21').then(({createWorld}) => {
+  enginePromise ??= import('./scene.js?v=22').then(({createWorld}) => {
     world = createWorld(document.querySelector('#world'),{
       ready(){ if (view==='altar' && stage<3) { notice(); altar(true,false); } },
       loading(name){ const index=scenes.indexOf(name); if(index>=0)segment=index; notice('다음 공간을 불러오는 중입니다.'); },
@@ -392,8 +397,39 @@ async function startJourney() {
     if(view==='loading' && person===record)errorView();
   }
 }
+async function bloomPrayer() {
+  if (view!=='altar' || stage!==1 || prayerDone || app.querySelector('.altar-prayer')) return;
+  const profile=person;
+  const sentence=prayerFor(profile);
+  const dialog=document.createElement('dialog');
+  dialog.className='altar-prayer';
+  dialog.setAttribute('aria-label','봉헌 기도');
+  dialog.innerHTML='<div class="prayer-glyph"></div><p class="prayer-text"></p><p class="prayer-status" role="status">기도문을 번역하는 중…</p>'+actions(button('prayer-cancel','돌아가기'),button('prayer-complete','제단으로','primary'));
+  dialog.querySelector('.prayer-text').textContent=sentence;
+  const next=dialog.querySelector('[data-action="prayer-complete"]');
+  next.disabled=true;
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  app.append(dialog);
+  dialog.showModal();
+  const status=dialog.querySelector('.prayer-status');
+  try {
+    const {svg,live}=await prayerGlyph(profile,sentence);
+    if (!dialog.open || !dialog.isConnected) return;
+    const glyph=dialog.querySelector('.prayer-glyph');
+    glyph.innerHTML=svg;
+    status.textContent=live?'':'번역 서버에 연결하지 못해 기본 식물언어 기도를 피웠습니다.';
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await glyph.animate([{clipPath:'inset(100% 0 0)'},{clipPath:'inset(0 0 0)'}],{duration:2200,easing:'ease-out'}).finished;
+    }
+  } catch {
+    status.textContent='식물언어를 불러오지 못했습니다. 기도문을 읽고 제단으로 돌아갈 수 있습니다.';
+  }
+  if (dialog.open && dialog.isConnected) next.disabled=false;
+}
+
 function ritual(action, officiant='') {
   if(view!=='altar'||(action==='offer'&&!officiant))return;
+  if (action==='place' && !prayerDone) return;
   const next = advance(stage,action);
   if(next===stage)return;
   const ready = document.body.classList.contains('scene-3d');
@@ -490,6 +526,7 @@ function openArchive() {
 function resume() {
   if (!checkpoint?.person)return;
   ({person,stage,segment}=checkpoint);
+  prayerDone=Boolean(checkpoint.prayerDone);
   if(stage===3)void startJourney();
   else void enterAltar();
 }
@@ -537,6 +574,17 @@ app.addEventListener('click',event=>{
     case 'ornament':design();break;
     case 'altar':void enterAltar();break;
     case 'take':case 'place':ritual(action);break;
+    case 'prayer':void bloomPrayer();break;
+    case 'prayer-cancel':control.closest('dialog')?.close();break;
+    case 'prayer-complete':{
+      const dialog=control.closest('dialog');
+      if (!dialog?.open || control.disabled || view!=='altar' || stage!==1) break;
+      prayerDone=true;
+      dialog.close();
+      remember();
+      altar(true,false);
+      break;
+    }
     case 'resume':resume();break;
     case 'back-life':history.back();break;
     case 'back-home':history.pushState(null,'','./');home();break;
