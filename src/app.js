@@ -1,4 +1,4 @@
-import {prayerFor, prayerGlyph} from './plant-prayer.js?v=1';
+import {prayerFor, prayerGlyph} from './plant-prayer.js?v=2';
 import {life, axes, advance, archiveEntry} from './life.js?v=16';
 import {ornament, loadingOrnament, axisButtons, driftingSilhouettes} from './ornament.js?v=10';
 import {createHomeMotion} from './home-motion.js?v=1';
@@ -413,13 +413,22 @@ async function bloomPrayer() {
   dialog.showModal();
   const status=dialog.querySelector('.prayer-status');
   try {
-    const {svg,live}=await prayerGlyph(profile,sentence);
+    const {glyphs,live}=await prayerGlyph(profile,sentence);
     if (!dialog.open || !dialog.isConnected) return;
     const glyph=dialog.querySelector('.prayer-glyph');
-    glyph.innerHTML=svg;
+    glyph.innerHTML=glyphs.map(svg=>'<div class="prayer-cell">'+svg+'</div>').join('');
+    glyph.style.setProperty('--glyph-count',glyphs.length);
     status.textContent=live?'':'번역 서버에 연결하지 못해 기본 식물언어 기도를 피웠습니다.';
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      await glyph.animate([{clipPath:'inset(100% 0 0)'},{clipPath:'inset(0 0 0)'}],{duration:2200,easing:'ease-out'}).finished;
+      const cells=[...glyph.children];
+      const animations=cells.map((cell,index)=>cell.animate([
+        {clipPath:'inset(100% -20% 0)',opacity:0},
+        {clipPath:'inset(65% -20% 0)',opacity:.56,offset:.44},
+        {clipPath:'inset(-12% -20%)',opacity:1}
+      ],{duration:6500,delay:index*5500/Math.max(1,cells.length-1),easing:'ease-in-out',fill:'both'}));
+      dialog.addEventListener('close',()=>animations.forEach(animation=>animation.cancel()),{once:true});
+      await Promise.allSettled(animations.map(animation=>animation.finished));
+      animations.forEach(animation=>animation.cancel());
     }
   } catch {
     status.textContent='식물언어를 불러오지 못했습니다. 기도문을 읽고 제단으로 돌아갈 수 있습니다.';

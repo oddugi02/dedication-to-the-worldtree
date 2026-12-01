@@ -1,4 +1,4 @@
-import {renderSentence} from './plant-language/glyph.js';
+import {renderGlyph} from './plant-language/glyph.js';
 import {translateInput} from './plant-language/language.js';
 
 const translator = 'https://plant-language-translator.onrender.com/api/translate';
@@ -39,6 +39,11 @@ export async function prayerGlyph(person, sentence) {
   ]);
   const primary = person.growth.indexOf(Math.max(...person.growth));
   const fallback = actions[primary] ?? '품다';
-  const modules = translation ?? translateInput(fallback + '+담다, 향하다+닿다', roots).modules;
-  return {svg:renderSentence(modules,'unified',roots,{ink:'#e6edbf'}), live:translation!==null};
+  const render = entries => entries.filter(module => !module.textOnly)
+    .map(module => renderGlyph(module,roots,{ink:'#edf1c8'}));
+  if (translation) {
+    try { return {glyphs:render(translation),live:true}; }
+    catch { /* An incompatible response uses the existing local prayer. */ }
+  }
+  return {glyphs:render(translateInput(fallback + '+담다, 향하다+닿다', roots).modules),live:false};
 }
