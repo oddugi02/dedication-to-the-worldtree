@@ -5,12 +5,12 @@ const translator = 'https://plant-language-translator.onrender.com/api/translate
 const actions = ['품다', '막아내다', '내어주다', '세우다', '나아가다', '담다'];
 let rootData;
 
-export function prayerFor(person) {
+export function prayerLines(person) {
   const primary = person.growth.indexOf(Math.max(...person.growth));
   const episode = person.evidence?.[primary] || person.story?.[2] || person.story?.[0] || '';
   const sentences = episode.match(/[^.!?。]+[.!?。]?/gu) ?? [];
   const line = sentences.at(-1)?.trim() ?? '';
-  return [line, '이 삶에 깃든 빛이 세계수에 닿기를.'].filter(Boolean).join(' ');
+  return [line, '이 삶에 깃든 빛이 세계수에 닿기를.'].filter(Boolean);
 }
 
 export async function translatePrayer(sentence) {

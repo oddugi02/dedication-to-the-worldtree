@@ -52,7 +52,7 @@ function spreadInk(sector, originX, originY) {
   return animation.finished.then(()=>animation.cancel()).catch(()=>{});
 }
 
-export function mountHomeIntro(hero, onComplete, alreadyComplete=false) {
+export function mountHomeIntro(hero, onComplete, alreadyComplete=false, onLastSelection) {
   const intro=hero.querySelector('.home-intro');
   const masthead=document.querySelector('.masthead');
   const copy=hero.querySelector('.hero-copy');
@@ -70,7 +70,7 @@ export function mountHomeIntro(hero, onComplete, alreadyComplete=false) {
     backdrop.append(sector);
     return sector;
   });
-  let renderer, finished=0, active=true;
+  let renderer, selected=0, finished=0, active=true;
   masthead.inert=copy.inert=footer.inert=!alreadyComplete;
   body.classList.add(alreadyComplete?'home-awakened':'home-awakening');
   const offerButton=intro.querySelector('.home-offer');
@@ -86,6 +86,7 @@ export function mountHomeIntro(hero, onComplete, alreadyComplete=false) {
     const ink=spreadInk(sector,
       event.detail?event.clientX-frame.left:frame.width/2+x,
       event.detail?event.clientY-frame.top:frame.height/2+y);
+    if (++selected===axes.length) onLastSelection?.();
     void reveal(button,ink);
   }
 

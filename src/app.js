@@ -1,9 +1,11 @@
-import {prayerFor, prayerGlyph} from './plant-prayer.js?v=3';
+import {createRitualAudio} from './ritual-audio.js?v=9';
+import {patternEditorMarkup, mountPattern, dissolvePattern, patternLayers} from './offering-pattern.js?v=13';
+import {prayerLines, prayerGlyph} from './plant-prayer.js?v=4';
 import {life, axes, advance, archiveEntry} from './life.js?v=16';
 import {ornament, loadingOrnament, axisButtons, driftingSilhouettes} from './ornament.js?v=10';
 import {createHomeMotion} from './home-motion.js?v=1';
 import {createOrnamentViewer, prepareAltarOrnament} from './ornament-viewer.js?v=12';
-import {homeIntroMarkup, mountHomeIntro} from './home-intro.js?v=10';
+import {homeIntroMarkup, mountHomeIntro} from './home-intro.js?v=11';
 
 const app = document.querySelector('#app');
 document.querySelector('.lives-drift').innerHTML=driftingSilhouettes();
@@ -16,9 +18,11 @@ const entryPrefix = archiveKey + ':';
 let records = [];
 let checkpoint = read(sessionKey, null);
 let prayerDone = false;
+let offeringPattern = [];
 let view, person, stage = 0, segment = 0, people = [], world, enginePromise, retry;
 let storageFailed = false;
-let ambient, germinationTimer;
+let germinationTimer;
+const ritualAudio=createRitualAudio();
 let homeMotion, homeIntro, ornamentViewer;
 let homeAwakened=false;
 const radialGuide = '<svg class="radial-guide" viewBox="-108 -102 216 204" aria-hidden="true"><g fill="none"><circle r="16"/><circle r="29"/><circle r="42"/><circle r="55"/><circle r="68"/><circle r="81"/><path d="M-104 0H104" transform="rotate(30)"/><path d="M-104 0H104" transform="rotate(90)"/><path d="M-104 0H104" transform="rotate(150)"/></g></svg>';
@@ -52,7 +56,7 @@ function notice(message = '') {
   status.textContent = storageFailed ? '브라우저에 기록을 저장할 수 없습니다. ' + message : message;
 }
 function remember() {
-  checkpoint = {person,stage,segment,prayerDone};
+  checkpoint = {person,stage,segment,prayerDone,offeringPattern};
   save(sessionKey, checkpoint);
 }
 const button = (action, text, cls = 'quiet') => '<button type="button" class="'+cls+(action.startsWith('back')?' back-link':'')+'" data-action="'+action+'">'+text+'</button>';
@@ -97,35 +101,6 @@ const loadingIndicator = message => '<div class="ornament-loader">'+loadingOrnam
 function list(items, selected, action) {
   return '<div class="list">'+items.map((p,i)=>'<button type="button" data-action="'+action+'" data-index="'+i+'" aria-pressed="'+(p.id===selected?.id)+'"><strong>'+html(p.name)+'</strong><small>'+meta(p)+'</small></button>').join('')+'</div>';
 }
-async function toggleAmbient() {
-  if(ambient) {
-    const context = ambient;
-    ambient = null;
-    await context.close();
-    return false;
-  }
-  const context = new AudioContext();
-  await context.resume();
-  const sample = context.createBuffer(1, context.sampleRate*3, context.sampleRate);
-  const data = sample.getChannelData(0);
-  let last = 0;
-  for(let i=0;i<data.length;i++) {
-    last = last*.94+(Math.random()*2-1)*.06;
-    data[i] = last*Math.min(1,i/250,(data.length-1-i)/250);
-  }
-  const source = context.createBufferSource();
-  source.buffer=sample;
-  source.loop=true;
-  const filter=context.createBiquadFilter();
-  filter.type='lowpass';
-  filter.frequency.value=370;
-  const gain=context.createGain();
-  gain.gain.value=.16;
-  source.connect(filter).connect(gain).connect(context.destination);
-  source.start();
-  ambient=context;
-  return true;
-}
 function show(next, body, {scene=false, background='tree', focus=true} = {}) {
   clearInterval(germinationTimer);
   homeIntro?.dispose();
@@ -134,9 +109,9 @@ function show(next, body, {scene=false, background='tree', focus=true} = {}) {
   homeMotion=null;
   ornamentViewer?.dispose();
   ornamentViewer=null;
-  if(ambient && next!=='journey') {
-    void ambient.close();
-    ambient=null;
+  if (next!=='journey') {
+    const silent=next==='loading' || next==='error' || (next==='home' && !homeAwakened);
+    ritualAudio.setCue(silent ? 'quiet' : next);
   }
   view = next;
   document.body.dataset.view = next;
@@ -266,7 +241,10 @@ function home() {
   show('home','<section class="hero"><div class="hero-copy"><h1>세계수<br>봉헌의식</h1><p class="description">플로렘에는 반인반식(半人半植) 생명체들이 어머니 세계수 아래에 마을을 지어 살아간다. 각 인물의 삶의 척도는 특별한 식물 장식으로 기록된다. 이 장식은 사후 세계수에게 바쳐지는 &#39;세계수 봉헌의식&#39;을 거쳐 에너지로 흡수되고, 이내 새로운 씨앗으로 환생한다.</p>'+actions(button('lives','<span class="label">봉헌할 장식 살펴보기</span><span class="arrow" aria-hidden="true"></span>','offering-link'))+'</div><div class="hero-bottom"><span>세계수 앞 제단</span><span>인물 선택 · 장식 봉헌 · 환생</span></div>'+homeIntroMarkup()+'</section>',{focus:homeAwakened});
   const hero=app.querySelector('.hero');
   homeMotion=createHomeMotion(hero);
-  homeIntro=mountHomeIntro(hero,()=>{homeAwakened=true;},homeAwakened);
+  homeIntro=mountHomeIntro(hero,()=>{
+    homeAwakened=true;
+    ritualAudio.setCue('home');
+  },homeAwakened,()=>ritualAudio.prepareHome());
 }
 function generate() {
   const batch = new Map();
@@ -284,6 +262,7 @@ function lives(index=0, focus=true) {
   person = people[index];
   stage = segment = 0;
   prayerDone = false;
+  offeringPattern = [];
   show('lives','<section class="layout">'+heading('봉헌할 삶')+'<p class="lede">한 사람을 선택해, 장식에 남은 삶을 살펴보세요.</p><div class="two-columns"><div>'+list(people,person,'person')+button('shuffle','다른 인물 보기')+'</div><article class="detail"><h2>'+html(person.name)+'</h2><p class="meta">'+meta(person)+'</p>'+story(person)+button('ornament','이 삶의 장식 보기','primary')+'</article></div></section>',{focus});
   if (!focus) app.querySelector('[data-index="'+index+'"]')?.focus({preventScroll:true});
 }
@@ -302,32 +281,58 @@ function design() {
   void engine().then(w => w.warmupAltar()).catch(() => {});
 }
 function altar(ready=false, focus=true) {
-  const phases = [['take','장식 집기','장식을 눌러 집으세요.'],['place','제단에 놓기','제단 중앙의 원형 홈에 장식을 놓으세요.'],['offer','봉헌하기','봉헌자 이름을 입력하고 봉헌하기를 누르세요.']];
+  const phases = [['take','장식 집기','장식을 눌러 집으세요.'],['place','제단에 놓기','장식을 한 번 더 눌러 제단에 놓으세요.'],['offer','봉헌하기','']];
   const [action,label,copy] = stage===1 && !prayerDone
-    ? ['prayer','기도 피우기','제단에 장식을 놓기 전에, 이 삶의 기도를 피우세요.']
+    ? ['prayer','기도 피우기','장식을 눌러 이 삶의 기도를 피우세요.']
     : phases[Math.min(stage,2)];
   const name = app.querySelector('#officiant-name')?.value ?? '';
   const form = ready && stage===2
-    ? '<form id="offering-form" class="officiant-form"><label for="officiant-name">봉헌자 이름</label><div><span>관리자</span><input id="officiant-name" name="officiant" type="text" required autocomplete="name" maxlength="40" placeholder="이름 입력" value="'+html(name)+'"><button type="submit" class="primary offer-button" disabled>'+label+'</button></div></form>'
+    ? '<div class="officiant-form" hidden><label for="officiant-name">봉헌자 이름</label><div><span>관리자</span><input id="officiant-name" type="text" required autocomplete="off" spellcheck="false" maxlength="40" placeholder="이름을 적어 주세요" value="'+html(name)+'"></div></div>'
     : '';
   const controlMarkup = !ready
     ? '<div class="altar-loader">'+loadingIndicator('제단 준비 중')+'</div>'
     : stage===2
-    ? '<div class="altar-target placed"><div data-ornament></div></div>'
-    : '<button type="button" data-action="'+action+'" class="altar-target '+(stage===1?'held':'')+'"><span class="altar-model"><span data-ornament></span></span><span class="primary altar-action">'+label+'</span></button>';
+    ? '<button type="button" class="altar-target placed" data-action="offer" aria-label="제단 위 장식 봉헌하기" disabled><span data-ornament></span></button>'
+    : '<button type="button" data-action="'+action+'" class="altar-target '+(stage===1?'held':'')+'" aria-label="'+label+'"><span class="altar-model"><span data-ornament></span></span></button>';
 
-  show('altar','<section class="altar-ritual" aria-label="봉헌 제단">'+controlMarkup+'<div class="scene-overlay"><h2>'+html(person.name)+'의 장식</h2><p>'+copy+'</p>'+form+actions(button('back-design','돌아가기'))+'</div></section>',{scene:ready,background:'altar',focus});
-  if (!focus) app.querySelector(stage===2?'#officiant-name':'.altar-target')?.focus({preventScroll:true});
+  show('altar','<section class="altar-ritual" aria-label="봉헌 제단">'+controlMarkup+'<div class="scene-overlay"><h2>'+html(person.name)+'의 장식</h2><p>'+copy+'</p>'+(form?patternEditorMarkup():'')+form+actions(button('back-design','돌아가기'))+'</div></section>',{scene:ready,background:'altar',focus});
+  if (!focus && stage!==2) app.querySelector('.altar-target')?.focus({preventScroll:true});
   const control = app.querySelector('.altar-target');
   const record = person;
-  if (ready && stage>0) {
+  const updateAltarAnchor = () => {
     const {x,y} = world.altarAnchor();
-    control.style.setProperty('--recess-x',x+'vw');
-    control.style.setProperty('--recess-y',y+'vh');
-  }
+    const altarLayout=control.closest('.altar-ritual');
+    altarLayout.style.setProperty('--recess-x',x+'vw');
+    altarLayout.style.setProperty('--recess-y',y+'vh');
+  };
+  if (ready && stage>0) updateAltarAnchor();
   if (ready && stage===2) {
-    const submit = app.querySelector('.offer-button');
-    const enableOffering = () => { submit.disabled = false; };
+    const submit = control;
+    const editor=app.querySelector('.offering-pattern');
+    const namePanel=app.querySelector('.officiant-form');
+    const showOfficiant=()=>{
+      namePanel.hidden=false;
+      submit.disabled=false;
+      const patternAction=document.createElement('button');
+      patternAction.type='button';
+      patternAction.className='pattern-offer';
+      patternAction.setAttribute('aria-label','완성된 문양 봉헌하기');
+      patternAction.addEventListener('click',()=>submit.click());
+      editor.querySelector('.pattern-dial').append(patternAction);
+      app.querySelector('.altar-ritual .scene-overlay > p').textContent='이름을 남긴 뒤 빛나는 문양을 누르세요.';
+    };
+    const enableOffering = () => {
+      if (!editor.isConnected) return;
+      updateAltarAnchor();
+      editor.hidden=false;
+      if (offeringPattern.length) showOfficiant();
+      else void startSelection();
+    };
+    const startSelection=mountPattern(editor,offeringPattern,person.growth,layers=>{
+      offeringPattern=layers;
+      showOfficiant();
+      remember();
+    });
     void altarRepresentation(record).then(surface => {
       if (!control.isConnected || view!=='altar' || stage!==2) return;
       if (world.place(surface,enableOffering)) {
@@ -358,7 +363,7 @@ function errorView(error) {
   notice();
 }
 async function engine() {
-  enginePromise ??= import('./scene.js?v=22').then(({createWorld}) => {
+  enginePromise ??= import('./scene.js?v=26').then(({createWorld}) => {
     world = createWorld(document.querySelector('#world'),{
       ready(){ if (view==='altar' && stage<3) { notice(); altar(true,false); } },
       loading(name){ const index=scenes.indexOf(name); if(index>=0)segment=index; notice('다음 공간을 불러오는 중입니다.'); },
@@ -368,8 +373,7 @@ async function engine() {
         if(count) {count.textContent=message;notice();}
         else if(view==='altar') notice(message);
       },
-      scene(step,index){ segment=index; remember(); notice(); journey(step,index); },
-      progress(value){ const bar=app.querySelector('.journey-progress'); if(bar)bar.value=Math.min(1,value); },
+      scene(step,index,shotIndex){ segment=index; remember(); notice(); journey(step,shotIndex); },
       error:errorView,
       done(){ checkpoint=null; save(sessionKey,null); ending(); }
     });
@@ -399,19 +403,21 @@ async function startJourney() {
 }
 async function bloomPrayer() {
   if (view!=='altar' || stage!==1 || prayerDone || app.querySelector('.altar-prayer')) return;
+  ritualAudio.setCue('prayer');
   const profile=person;
-  const sentence=prayerFor(profile);
+  const lines=prayerLines(profile);
+  const sentence=lines.join(' ');
   const dialog=document.createElement('dialog');
   dialog.className='altar-prayer';
   dialog.setAttribute('aria-label','봉헌 기도');
-  dialog.innerHTML='<div class="prayer-glyph"></div><p class="prayer-text"></p><p class="prayer-status" role="status">기도문을 번역하는 중…</p>'+actions(button('prayer-cancel','돌아가기'),button('prayer-complete','제단으로','primary'));
-  dialog.querySelector('.prayer-text').textContent=sentence;
-  const next=dialog.querySelector('[data-action="prayer-complete"]');
-  next.disabled=true;
+  dialog.innerHTML='<div class="prayer-glyph"></div><p class="prayer-text"></p><p class="prayer-status" role="status">기도문을 번역하는 중…</p>';
+  dialog.querySelector('.prayer-text').textContent=lines.join('\n');
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   app.append(dialog);
   dialog.showModal();
   const status=dialog.querySelector('.prayer-status');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let readingTime=1300;
   try {
     const {stems,live}=await prayerGlyph(profile,sentence);
     if (!dialog.open || !dialog.isConnected) return;
@@ -419,11 +425,18 @@ async function bloomPrayer() {
     glyph.innerHTML=stems.map(({svg,count})=>'<div class="prayer-cell" style="--modules:'+count+'">'+svg+'</div>').join('');
     glyph.style.setProperty('--tallest-stem',stems[0].count);
     status.textContent=live?'':'번역 서버에 연결하지 못해 기본 식물언어 기도를 피웠습니다.';
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!reduced) {
       const moduleDuration=1900;
       let delay=0;
+      const soundTimes=new Set();
       const animations=[...glyph.children].map((cell,index)=>{
         const duration=stems[index].count*moduleDuration;
+        const bounds=cell.getBoundingClientRect();
+        for (const stroke of cell.querySelectorAll('.slot-path')) {
+          const fraction=(bounds.bottom-stroke.getBoundingClientRect().bottom)/Math.max(1,bounds.height);
+          const time=delay+duration*Math.max(0,Math.min(1,fraction));
+          soundTimes.add(Math.round(time/120)*120);
+        }
         const animation=cell.animate([
           {clipPath:'inset(100% -30% 0)'},
           {clipPath:'inset(-2% -30% -12%)'}
@@ -431,14 +444,37 @@ async function bloomPrayer() {
         delay+=duration;
         return animation;
       });
-      dialog.addEventListener('close',()=>animations.forEach(animation=>animation.cancel()),{once:true});
+      const timers=[...soundTimes].sort((a,b)=>a-b).map((time,index)=>setTimeout(()=>{
+        if (dialog.open && dialog.isConnected && !document.hidden) ritualAudio.prayerStroke(index);
+      },time));
+      dialog.addEventListener('close',()=>{
+        animations.forEach(animation=>animation.cancel());
+        timers.forEach(clearTimeout);
+      },{once:true});
       await Promise.allSettled(animations.map(animation=>animation.finished));
       animations.forEach(animation=>animation.cancel());
     }
   } catch {
-    status.textContent='식물언어를 불러오지 못했습니다. 기도문을 읽고 제단으로 돌아갈 수 있습니다.';
+    status.textContent='식물언어를 불러오지 못했습니다. 잠시 뒤 제단으로 돌아갑니다.';
+    readingTime=3200;
   }
-  if (dialog.open && dialog.isConnected) next.disabled=false;
+  const active=()=>dialog.open && dialog.isConnected && view==='altar' && stage===1 && person===profile;
+  if (!active()) return;
+  await new Promise(resolve=>{
+    const timer=setTimeout(resolve,readingTime);
+    dialog.addEventListener('close',()=>{clearTimeout(timer);resolve();},{once:true});
+  });
+  if (!active()) return;
+  if (!reduced && dialog.animate) {
+    await dialog.animate([{opacity:1},{opacity:0}],{
+      duration:720,easing:'ease-in-out',fill:'forwards'
+    }).finished.catch(()=>{});
+  }
+  if (!active()) return;
+  prayerDone=true;
+  dialog.close();
+  remember();
+  altar(true,false);
 }
 
 function ritual(action, officiant='') {
@@ -447,27 +483,23 @@ function ritual(action, officiant='') {
   const next = advance(stage,action);
   if(next===stage)return;
   const ready = document.body.classList.contains('scene-3d');
-  if(!ready || (action==='offer' && app.querySelector('.offer-button')?.disabled))return;
+  if(!ready || (action==='offer' && app.querySelector('.altar-target.placed')?.disabled))return;
   stage=next;
   if(stage<3){remember();altar(ready,false);return;}
   loadArchive();
   records=archiveEntry(records,person,new Date().toISOString(),officiant);
-  germinationDeadline(records.find(entry=>entry.person.id===person.id));
+  const record=records.find(entry=>entry.person.id===person.id);
+  record.pattern ??= offeringPattern;
+  germinationDeadline(record);
+  save(entryPrefix+person.id,record);
   remember();
   void startJourney();
 }
-function journey(step) {
-  const captionOpen=app.querySelector('[data-action="caption"]')?.getAttribute('aria-expanded')==='true';
-  show('journey','<section class="scene-overlay journey-panel"><div class="journey-heading"><h2>'+step.label+'</h2><button type="button" class="quiet" data-action="caption" aria-expanded="false" aria-controls="scene-description">장면 설명</button></div><div id="scene-description" hidden class="scene-description"><p>'+step.copy+'</p><p class="look-hint">드래그 또는 방향키로 둘러보기</p></div><div class="journey-controls">'+button('pause','일시정지')+button('look','정면 보기')+button('reduce',world.reduced?'움직임 완화 켜짐':'움직임 완화')+button('audio',ambient?'환경음 끄기':'환경음 켜기')+button('back-design','돌아가기')+'</div><progress class="journey-progress" max="1" value="0" aria-label="전체 여정 진행"></progress></section>',{scene:true,background:step.name});
-  if(captionOpen)setCaption(true);
-}
-function setCaption(open) {
-  const control=app.querySelector('[data-action="caption"]');
-  const description=app.querySelector('#scene-description');
-  if(!control || !description)return;
-  description.hidden=!open;
-  control.setAttribute('aria-expanded',String(open));
-  control.textContent=open?'설명 닫기':'장면 설명';
+function journey(step, shotIndex) {
+  ritualAudio.setCue('journey-'+shotIndex);
+  show('journey','',{scene:true,background:step.name,focus:false});
+  document.body.classList.add('immersive-descent');
+  document.querySelector('#world canvas')?.focus({preventScroll:true});
 }
 function germinationDeadline(record) {
   if (Number.isFinite(record.germinatesAt)) return record.germinatesAt;
@@ -495,6 +527,7 @@ function showGerminationCountdown(deadline) {
 function ending() {
   const record=records.find(entry=>entry.person.id===person.id);
   const profile=record?.person ?? person;
+  const pattern=patternLayers(record?.pattern);
   const summary=profile.story?.[2] ?? profile.story?.[0] ?? '';
   const date=record?.date?new Date(record.date).toLocaleDateString('ko-KR'):'미기록';
   const officiant=record?.officiant?'관리자 '+record.officiant:'미기록';
@@ -503,8 +536,8 @@ function ending() {
     <h2 id="certificate-title">봉헌 증명서</h2>
     <p>${html(person.name)}의 식물장식을 세계수에 봉헌했습니다.</p>
     <div class="certificate-life">
-      <div class="certificate-illustration" role="img" aria-label="${html(profile.name)}의 식물장식 실루엣">
-        <div aria-hidden="true">${ornament(profile,false)}</div>
+      <div class="certificate-illustration" role="img" aria-label="${html(profile.name)}의 식물장식 실루엣${pattern?'과 봉헌 문양':''}">
+        <div aria-hidden="true">${ornament(profile,false)}${pattern ? '<div class="certificate-pattern">'+pattern+'</div>' : ''}</div>
       </div>
       <div><h3>삶의 요약</h3><p class="certificate-meta">${meta(profile)}</p><p>${html(summary)}</p></div>
     </div>
@@ -526,6 +559,7 @@ function archive(index,focus=true) {
   const record = records.find(item=>item.person.id===selected) ?? records[0];
   const detail = record ? '<div class="two-columns"><div>'+list(records.map(item=>item.person),record.person,'record')+'</div><article class="detail"><h2>'+html(record.person.name)+'</h2><p class="meta">'+meta(record.person)+'</p><p class="meta">봉헌일 '+html(new Date(record.date).toLocaleDateString('ko-KR'))+'</p><p class="meta">봉헌자: '+(record.officiant?'관리자 '+html(record.officiant):'미기록')+'</p>'+'<div class="archive-ornament" data-ornament></div>'+axisInfo(record.person)+story(record.person)+'</article></div>' : '<div class="empty"><h2>아직 봉헌한 삶이 없습니다</h2><p class="lede">첫 봉헌을 마치면 생애와 식물장식이 여기에 남습니다.</p>'+actions('<a class="primary" href="./#lives">봉헌할 삶 살펴보기</a>')+'</div>';
   show('archive','<section class="layout">'+heading('세계수 앞 제단','봉헌 기록')+'<p class="lede">이 기기에서 봉헌한 인물의 생애와 식물장식입니다.</p>'+detail+'</section>',{focus});
+  app.querySelector('.layout').insertAdjacentHTML('beforeend','<footer class="music-credit"><span>음악 · Scott Buckley</span><a href="https://www.scottbuckley.com.au/library/aurora/">Aurora</a><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></footer>');
   if(record){person=record.person;draw(person);}
   if(!focus)app.querySelector('[data-index="'+index+'"]')?.focus({preventScroll:true});
 }
@@ -541,21 +575,44 @@ function resume() {
   if (!checkpoint?.person)return;
   ({person,stage,segment}=checkpoint);
   prayerDone=Boolean(checkpoint.prayerDone);
+  offeringPattern=checkpoint.offeringPattern ?? [];
   if(stage===3)void startJourney();
   else void enterAltar();
 }
-app.addEventListener('submit',event=>{
-  if(event.target.id!=='offering-form')return;
-  event.preventDefault();
-  const input = event.target.elements.officiant;
-  const name = input.value.trim();
-  if(!name) {
-    input.value = '';
-    input.reportValidity();
+function offerFromAltar(ornamentControl) {
+  if (view!=='altar' || stage!==2 || ornamentControl.disabled || !offeringPattern.length) return;
+  const input=app.querySelector('#officiant-name');
+  const name=input.value.trim();
+  if (!name) {
+    input.value='';
+    input.focus();
+    app.querySelector('.altar-ritual .scene-overlay > p').textContent='봉헌자 이름을 먼저 적어 주세요.';
     return;
   }
-  ritual('offer',name);
+  ornamentControl.disabled=true;
+  const editor=app.querySelector('.offering-pattern');
+  editor.inert=true;
+  editor.classList.add('is-offering');
+  input.readOnly=true;
+  void dissolvePattern(editor,offeringPattern).finally(()=>{
+    if (!ornamentControl.isConnected) return;
+    ornamentControl.disabled=false;
+    ritual('offer',name);
+  });
+}
+const soundToggle=document.querySelector('#sound-toggle');
+soundToggle.addEventListener('click',()=>{
+  const enabled=ritualAudio.toggle();
+  soundToggle.setAttribute('aria-pressed',String(enabled));
+  soundToggle.textContent=enabled?'소리 끄기':'소리 켜기';
 });
+const audioActivationActions=new Set(['lives','person','ornament','altar','take','prayer','place','offer','record']);
+document.addEventListener('click',event=>{
+  const control=event.target.closest('button,a');
+  if (!control || control.disabled || control.getAttribute('aria-disabled')==='true') return;
+  if (audioActivationActions.has(control.dataset.action) || control.matches('#ritual-link,#archive-link,[data-intro-axis]')) ritualAudio.activate();
+},true);
+
 app.addEventListener('click',event=>{
   const link = event.target.closest('a.life-link');
   if(link && event.button===0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -588,17 +645,8 @@ app.addEventListener('click',event=>{
     case 'ornament':design();break;
     case 'altar':void enterAltar();break;
     case 'take':case 'place':ritual(action);break;
+    case 'offer':offerFromAltar(control);break;
     case 'prayer':void bloomPrayer();break;
-    case 'prayer-cancel':control.closest('dialog')?.close();break;
-    case 'prayer-complete':{
-      const dialog=control.closest('dialog');
-      if (!dialog?.open || control.disabled || view!=='altar' || stage!==1) break;
-      prayerDone=true;
-      dialog.close();
-      remember();
-      altar(true,false);
-      break;
-    }
     case 'resume':resume();break;
     case 'back-life':history.back();break;
     case 'back-home':history.pushState(null,'','./');home();break;
@@ -614,14 +662,6 @@ app.addEventListener('click',event=>{
     }
     case 'back':lives(Math.max(0,people.findIndex(p=>p.id===person.id)));break;
     case 'record':history.replaceState(null,'','#'+records[index].person.id);archive(index,false);break;
-    case 'audio':
-      control.disabled=true;
-      void toggleAmbient().then(on=>{control.textContent=on?'환경음 끄기':'환경음 켜기';}).catch(()=>notice('환경음을 재생할 수 없습니다.')).finally(()=>{control.disabled=false;});
-      break;
-    case 'pause':control.textContent=world.pause()?'다시 이동':'일시정지';break;
-    case 'caption':setCaption(control.getAttribute('aria-expanded')!=='true');break;
-    case 'look':world.resetLook();break;
-    case 'reduce':control.textContent=world.reduce()?'움직임 완화 켜짐':'움직임 완화';break;
     case 'retry':void retry?.();break;
     case 'home':home();break;
   }

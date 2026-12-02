@@ -9,7 +9,6 @@ const route = [
   {name:'core', seconds:4, label:'에너지 핵', copy:'장식에 쌓인 동작이 빛으로 흘러들어 세계수의 에너지가 됩니다.'}
 ];
 export { route };
-const total = route.reduce((sum, step) => sum + step.seconds, 0);
 const loader = new GLTFLoader();
 const assets = new Map();
 
@@ -223,7 +222,7 @@ export function createWorld(host, callbacks) {
   const renderer = new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.28;
+  renderer.toneMappingExposure = 1.18;
   renderer.domElement.tabIndex = 0;
   renderer.domElement.setAttribute('aria-label','3D 장면. 방향키나 드래그로 둘러보기');
   const fade = document.createElement('div');
@@ -233,10 +232,12 @@ export function createWorld(host, callbacks) {
   const camera = new THREE.PerspectiveCamera(53,1,.035,140);
   const scene = new THREE.Scene();
   const stage = new THREE.Group();
-  scene.add(stage,new THREE.HemisphereLight('#f6e8c3','#3a392a',2.2));
-  const key = new THREE.DirectionalLight('#f7deb0',2.4);
+  scene.add(stage,new THREE.HemisphereLight('#f6e8c3','#344134',1.65));
+  const key = new THREE.DirectionalLight('#f7deb0',2.15);
   key.position.set(-2,8,10);
-  scene.add(key);
+  const rim = new THREE.DirectionalLight('#b9c9b1',.85);
+  rim.position.set(3,5,-9);
+  scene.add(key,rim);
   scene.background = new THREE.Color('#181e17');
   scene.fog = new THREE.FogExp2('#252c21',.029);
   const atmosphere = makeAtmosphere();
@@ -268,10 +269,16 @@ export function createWorld(host, callbacks) {
   const euler = new THREE.Euler(0,0,0,'YXZ');
   let mode = '', shotIndex = 0, elapsed = 0, last = 0, raf = 0, token = 0;
   let paused = false, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let targetYaw=0, targetPitch=0, endingFade=0;
   let yaw = 0, pitch = 0, drag, busy = false, groups = [], particles, coreLight, coreSpark;
   const softenedMaterials = [];
   let person, energy, energyHead, receptacle, treeBounds;
   const mote = new THREE.Vector3();
+  const tangent = new THREE.Vector3();
+  const radial = new THREE.Vector3();
+  const binormal = new THREE.Vector3();
+  const up = new THREE.Vector3(0,1,0);
+  const energyPalette=['#fff7dc','#ffd07f','#e4e8a7'].map(color=>new THREE.Color(color));
   const altarAim = new THREE.Vector3();
   const overheadPosition = new THREE.Vector3();
   let closeupStart, closeupTime = 0, openingView;
@@ -310,8 +317,8 @@ export function createWorld(host, callbacks) {
     const enclosed = shotIndex>0;
     const maxYaw = enclosed ? .18 : Math.PI;
     const maxPitch = enclosed ? .13 : 1.18;
-    yaw = THREE.MathUtils.clamp(yaw+x,-maxYaw,maxYaw);
-    pitch = THREE.MathUtils.clamp(pitch+y,-maxPitch,maxPitch);
+    targetYaw = THREE.MathUtils.clamp(targetYaw+x,-maxYaw,maxYaw);
+    targetPitch = THREE.MathUtils.clamp(targetPitch+y,-maxPitch,maxPitch);
   }
   renderer.domElement.addEventListener('pointerdown', e => {
     if (mode !== 'journey') return;
@@ -377,6 +384,10 @@ export function createWorld(host, callbacks) {
       camera.lookAt(altarAim);
       if (closeupTime===1) closeupStart.onSettled();
     }
+    if(mode==='end' && endingFade>0){
+      endingFade=Math.max(0,endingFade-dt);
+      fade.style.opacity=THREE.MathUtils.smoothstep(endingFade,0,.38);
+    }
     if(mode==='journey'){
       const shot = shots[shotIndex];
       const progress = Math.min(1,elapsed/shot.seconds);
@@ -401,43 +412,61 @@ export function createWorld(host, callbacks) {
         camera.zoom=zoom;
         camera.updateProjectionMatrix();
       }
-      const fadeSeconds = reduced ? .15 : .25;
+      const fadeSeconds = reduced ? .15 : .38;
       const fadeIn = shotIndex===0 ? 0 : 1-THREE.MathUtils.smoothstep(elapsed,0,fadeSeconds);
-      const fadeOut = shotIndex<shots.length-1
-        ? THREE.MathUtils.smoothstep(elapsed,shot.seconds-fadeSeconds,shot.seconds)
-        : 0;
+      const fadeOut = THREE.MathUtils.smoothstep(elapsed,shot.seconds-fadeSeconds,shot.seconds);
       fade.style.opacity=Math.max(fadeIn,fadeOut);
       const curve = energyCurves[shotIndex];
       energy.visible = energyHead.visible = Boolean(curve);
       if(curve) {
-        const flow = shotIndex===3
-          ? THREE.MathUtils.smoothstep(progress,0,.66)
-          : THREE.MathUtils.clamp((progress-.12)/.88,0,1)**1.65;
-        const absorb = shotIndex===3 ? THREE.MathUtils.smoothstep(progress,.53,.77) : 0;
-        const light = THREE.MathUtils.smoothstep(progress,0,shotIndex===0?.22:.07)*(1-absorb);
-        const stream = energy.geometry.attributes.position;
-        curve.getPointAt(flow,energyHead.position);
-        energyHead.material.opacity=.92*light;
-        energyHead.scale.setScalar(.45 + .28*flow);
-        energy.material.opacity=.88*light;
+        const intoCore=shotIndex===3;
+        const flow=intoCore ? (progress/.72)**1.7 : progress**1.38*1.24;
+        const absorb=intoCore ? THREE.MathUtils.smoothstep(progress,.54,.8) : 0;
+        const light=THREE.MathUtils.smoothstep(progress,0,shotIndex===0?.2:.09);
+        const headFade=1-THREE.MathUtils.smoothstep(flow,.85,1.07);
+        curve.getPointAt(Math.min(1,flow),energyHead.position);
+        energyHead.material.opacity=.52*light*headFade;
+        energyHead.scale.setScalar(.36+.29*light);
+        const {position:stream,color:hues}=energy.geometry.attributes;
+        energy.material.opacity=.68*light;
         for(let i=0;i<stream.count;i++){
-          const tail=(i/stream.count)*.48;
-          curve.getPointAt(Math.max(0,flow-tail),mote);
-          const spread=(.018+tail*.46)*(1-absorb);
-          const angle=i*2.4+elapsed*2;
-          stream.setXYZ(i,mote.x+Math.cos(angle)*spread,mote.y+Math.sin(angle)*spread,mote.z);
+          const strand=i%6;
+          const sample=Math.floor(i/6)/Math.ceil(stream.count/6);
+          const delay=sample*(intoCore?.47:.34)+strand*.016;
+          const travel=flow-delay;
+          if (travel<=0 || travel>=1) {
+            hues.setXYZ(i,0,0,0);
+            continue;
+          }
+          curve.getPointAt(travel,mote);
+          curve.getTangentAt(travel,tangent);
+          radial.crossVectors(tangent,up).normalize();
+          binormal.crossVectors(tangent,radial).normalize();
+          const spread=(.045+sample*.24)*(1-absorb*.95)
+            * (intoCore ? 1-THREE.MathUtils.smoothstep(travel,.63,1) : .55+travel*.65)
+            * (reduced?.35:1);
+          const angle=strand*Math.PI/3+travel*6.8+(reduced?0:elapsed*1.7);
+          mote.addScaledVector(radial,Math.cos(angle)*spread);
+          mote.addScaledVector(binormal,Math.sin(angle)*spread);
+          stream.setXYZ(i,mote.x,mote.y,mote.z);
+          const taper=THREE.MathUtils.smoothstep(travel,0,.07)
+            *(1-THREE.MathUtils.smoothstep(travel,.9,1));
+          const shimmer=.73+.27*Math.sin(i*4.1+elapsed*7);
+          const brightness=taper*(1-sample*.67)*shimmer;
+          const color=energyPalette[strand%energyPalette.length];
+          hues.setXYZ(i,color.r*brightness,color.g*brightness,color.b*brightness);
         }
-        stream.needsUpdate=true;
+        stream.needsUpdate=hues.needsUpdate=true;
         if(shotIndex===0 && receptacle){
           const remaining=1-THREE.MathUtils.smoothstep(progress,.2,.78);
           if(receptacle.model) receptacle.ornament.scale.setScalar(Math.max(.001,remaining));
           setRecessVisibility(receptacle,remaining);
         }
         if(shotIndex===3){
-          const flare = THREE.MathUtils.smoothstep(progress,.42,.62)
-            * (1-THREE.MathUtils.smoothstep(progress,.68,.94));
-          coreLight.intensity=flare*12;
-          const release=THREE.MathUtils.smoothstep(progress,.67,1);
+          const flare = THREE.MathUtils.smoothstep(progress,.59,.74)
+            * (1-THREE.MathUtils.smoothstep(progress,.77,.98));
+          coreLight.intensity=flare*8;
+          const release=THREE.MathUtils.smoothstep(progress,.74,1);
           coreSpark.material.opacity=Math.sin(Math.PI*release)*.9;
           coreSpark.scale.setScalar(.2+release*1.4);
           coreSpark.rotation.y=release*.4;
@@ -447,11 +476,12 @@ export function createWorld(host, callbacks) {
       camera.lookAt(target);
       orientation.copy(camera.quaternion);
       const lookWeight=shot.chapter===1 ? .20 : 1;
+      yaw=THREE.MathUtils.damp(yaw,targetYaw,12,dt);
+      pitch=THREE.MathUtils.damp(pitch,targetPitch,12,dt);
       offset.setFromEuler(euler.set(pitch*lookWeight,yaw*lookWeight,0,'YXZ'));
       camera.quaternion.copy(orientation).multiply(offset);
       particles.position.z=pos.z;
       particles.position.y=pos.y;
-      callbacks.progress((shots.slice(0,shotIndex).reduce((sum,entry)=>sum+entry.seconds,0)+elapsed)/total);
       if(progress===1){
         if(shotIndex+1===shots.length){
           mode='end';
@@ -460,7 +490,8 @@ export function createWorld(host, callbacks) {
           scene.fog.density=.006;
           setAtmosphere(shots.length);
           frameTree();
-          fade.style.opacity=0;
+          endingFade=reduced ? 0 : .38;
+          fade.style.opacity=reduced ? 0 : 1;
           callbacks.done();
         }
         else enterShot(shotIndex+1);
@@ -496,16 +527,16 @@ export function createWorld(host, callbacks) {
     }
   }
 
-  function enterShot(index, initial = false) {
-    const previous = shots[shotIndex].chapter;
+  function enterShot(index) {
     shotIndex=index;
+    yaw=pitch=targetYaw=targetPitch=0;
     look(0,0);
     elapsed=0;
     groups.forEach((group,i)=>{ group.visible=i===index; });
     setAtmosphere(index);
     fade.style.opacity=index===0 ? 0 : 1;
     const chapter = shots[index].chapter;
-    if(initial || chapter!==previous) callbacks.scene(route[chapter],chapter);
+    callbacks.scene(route[chapter],chapter,index);
   }
 
   async function buildJourney(index, surface) {
@@ -541,9 +572,12 @@ export function createWorld(host, callbacks) {
     coreSpark.position.set(0,-3.5,-24);
     coreSpark.material.size=.052;
     coreSpark.material.opacity=0;
-    energy=dust(220,person.seed,['#fff2bc','#ffd17b','#fff9e6'],1);
+    energy=dust(240,person.seed,energyPalette,1);
+    energy.geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+    energy.geometry.attributes.color.setUsage(THREE.DynamicDrawUsage);
     energy.frustumCulled=false;
-    energy.material.size=.13;
+    energy.material.size=.115;
+    energy.material.fog=false;
     const palette=colors.map((color,i)=>new THREE.Color(color).multiplyScalar(.45+person.growth[i]/4));
     particles=dust(570,person.seed,palette,22);
     energyHead=new THREE.Sprite(new THREE.SpriteMaterial({
@@ -554,7 +588,7 @@ export function createWorld(host, callbacks) {
     stage.add(particles,energy,energyHead);
     mode='journey';
     busy=false;
-    enterShot(shots.findIndex(shot=>shot.chapter===index),true);
+    enterShot(shots.findIndex(shot=>shot.chapter===index));
   }
   return {
     async altar(){
@@ -613,14 +647,14 @@ export function createWorld(host, callbacks) {
       openingView=mode==='altar'
         ? {position:camera.position.clone(),aim:altarAim.clone()}
         : {position:overheadPosition.clone(),aim:overheadAim.clone()};
-      person=record;paused=false;yaw=pitch=0;
+      person=record;paused=false;yaw=pitch=targetYaw=targetPitch=0;
       void buildJourney(route[index] ? index : 0,surface);
     },
     stop(){token++;mode='';busy=false;drag=null;clearStage();},
     pause(){paused=!paused;return paused;},
     reduce(){reduced=!reduced;return reduced;},
     get reduced(){return reduced;},
-    resetLook(){yaw=pitch=0;renderer.domElement.focus();},
+    resetLook(){targetYaw=targetPitch=0;renderer.domElement.focus();},
     dispose(){cancelAnimationFrame(raf);removeEventListener('resize',resize);clearStage();atmosphere.geometry.dispose();atmosphere.material.dispose();for(const texture of atmosphereTextures.values()) texture.dispose();renderer.dispose();renderer.domElement.remove();fade.remove();}
   };
 }
