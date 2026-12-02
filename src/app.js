@@ -1,6 +1,6 @@
 import {createRitualAudio} from './ritual-audio.js?v=9';
 import {patternEditorMarkup, mountPattern, dissolvePattern, patternLayers} from './offering-pattern.js?v=13';
-import {prayerLines, prayerGlyph} from './plant-prayer.js?v=4';
+import {prayerLines, prayerGlyph} from './plant-prayer.js?v=5';
 import {life, axes, advance, archiveEntry} from './life.js?v=16';
 import {ornament, loadingOrnament, axisButtons, driftingSilhouettes} from './ornament.js?v=10';
 import {createHomeMotion} from './home-motion.js?v=1';

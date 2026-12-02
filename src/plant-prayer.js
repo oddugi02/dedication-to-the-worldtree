@@ -1,4 +1,4 @@
-import {renderSentence} from './plant-language/glyph.js';
+import {renderSentence} from './plant-language/glyph.js?v=d7cb0a9';
 import {translateInput} from './plant-language/language.js';
 
 const translator = 'https://plant-language-translator.onrender.com/api/translate';
@@ -29,7 +29,7 @@ export async function translatePrayer(sentence) {
 }
 
 export async function prayerGlyph(person, sentence) {
-  rootData ??= fetch(new URL('./plant-language/roots.json',import.meta.url)).then(response => {
+  rootData ??= fetch(new URL('./plant-language/roots.json?v=d7cb0a9',import.meta.url)).then(response => {
     if (!response.ok) throw new Error('식물언어 사전을 불러오지 못했습니다.');
     return response.json();
   }).catch(error => { rootData=undefined; throw error; });
@@ -44,7 +44,7 @@ export async function prayerGlyph(person, sentence) {
     const stems = [];
     for (let i=0; i<modules.length; i+=3) {
       const group = modules.slice(i,i+3);
-      stems.push({count:group.length,svg:renderSentence(group,'unified',roots,{ink:'#edf1c8'})});
+      stems.push({count:group.length,svg:renderSentence(group,'unified',roots,{ink:'#edf1c8',specimenRoots:true,spiralPerson:true,moduleReveal:true})});
     }
     return stems;
   };
