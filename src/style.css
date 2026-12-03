@@ -11,16 +11,16 @@
   --focus:#e6e8b8;
   --serif:"Diphylleia","AppleMyungjo","Noto Serif KR",serif;
   --mono:ui-monospace,"SF Mono","Menlo",monospace;
-  --title:clamp(36px,5.5vw,124px);
-  --scene-title:clamp(26px,3.2vw,76px);
-  --body-type:clamp(18px,1.65vw,34px);
-  --caption-type:clamp(15px,1.35vw,28px);
+  --title:clamp(36px,5.5vw,80px);
+  --scene-title:clamp(26px,3.2vw,50px);
+  --body-type:clamp(17px,1.55vw,21px);
+  --caption-type:clamp(14px,1.35vw,17px);
   --measure:51ch;
   --gutter:clamp(18px,5.2vw,96px);
   --space-1:8px;
   --space-2:16px;
   --space-3:24px;
-  --logo-size:clamp(72px,6vw,132px);
+  --logo-size:72px;
   --header-height:calc(var(--logo-size) + 12px);
   --hairline:1px solid var(--line);
   --underline:1px dotted currentColor;
@@ -101,6 +101,14 @@ body[data-view="lives"] .lives-drift{display:block}
 @keyframes lives-sway{0%,100%{transform:rotate(-11deg) translateY(5px)}50%{transform:rotate(14deg) translateY(-8px)}}
 nav{display:flex;gap:var(--space-3);font-size:var(--caption-type);color:var(--muted)}
 nav a:is(:hover,:focus-visible,[aria-current="page"]),#sound-toggle:is(:hover,:focus-visible){color:var(--ivory);text-decoration:underline dotted;text-underline-offset:.35em}
+@media(min-width:691px){
+  body[data-view="home"]{
+    --body-type:clamp(18px,1.65vw,34px);
+    --caption-type:clamp(15px,1.35vw,28px);
+    --logo-size:clamp(72px,6vw,132px);
+    font-size:var(--body-type);
+  }
+}
 main{position:relative;min-height:calc(100svh - var(--header-height))}
 h1,h2,h3,p{margin:0}
 h1,h2{font-family:var(--serif);font-weight:500}
@@ -264,7 +272,8 @@ body[data-view="home"] .hero .description{transform:scale(calc(1 + var(--paralla
 .story{margin:var(--space-3) 0;max-width:var(--measure)}
 .story p+p{margin-top:var(--space-2)}
 .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
-.ornament-layout{align-items:center;grid-template-columns:.8fr 1.2fr}
+.ornament-layout{align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+.ornament-layout .ornament-viewer{justify-self:center}
 .ornament{width:min(100%,510px);display:block;margin:auto;overflow:visible}
 .ornament-viewer{position:relative;width:min(100%,620px);aspect-ratio:1;margin:0;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at center,#9ba98212,transparent 68%)}
 .ornament-viewer [data-ornament]{position:absolute;inset:0;display:grid;place-items:center;transition:opacity .35s}
@@ -281,7 +290,7 @@ body[data-view="home"] .hero .description{transform:scale(calc(1 + var(--paralla
   .home-offer,.ornament-canvas{cursor:var(--phloem-cursor),grab}
   .home-intro:is([data-offering="dragging"],[data-offering="over"]) .home-offer,.ornament-canvas:active{cursor:var(--phloem-cursor),grabbing}
 }
-.ornament-viewer figcaption{position:absolute;z-index:2;left:50%;bottom:8px;transform:translateX(-50%);width:max-content;max-width:90%;padding:5px 8px;color:var(--muted);font-size:12px;text-align:center;background:#161b1466;pointer-events:none}
+.ornament-viewer figcaption{position:absolute;z-index:2;left:50%;bottom:8px;transform:translateX(-50%);width:max-content;max-width:90%;padding:5px 8px;color:var(--muted);font-size:12px;text-align:center;word-break:keep-all;background:#161b1466;pointer-events:none}
 .axes{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
 .axes button{display:inline-flex;align-items:baseline;gap:8px;background:transparent;border:1px solid var(--line);padding:8px 12px;border-left:3px solid var(--axis);font-size:var(--caption-type);min-height:44px}
 .axis-level{color:var(--axis);font-variant-numeric:tabular-nums;font-weight:650}
