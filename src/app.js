@@ -293,7 +293,7 @@ function altar(ready=false, focus=true) {
     : phases[Math.min(stage,2)];
   const name = app.querySelector('#officiant-name')?.value ?? '';
   const form = ready && stage===2
-    ? '<div class="officiant-form" hidden><label for="officiant-name">봉헌자 이름</label><div><span>관리자</span><input id="officiant-name" type="text" required autocomplete="off" spellcheck="false" maxlength="40" placeholder="이름을 적어 주세요" value="'+html(name)+'"></div></div>'
+    ? '<div class="officiant-form" hidden><label for="officiant-name">봉헌자 이름</label><div><span>관리자</span><input id="officiant-name" type="text" required autocomplete="off" spellcheck="false" maxlength="40" placeholder="이름 입력" value="'+html(name)+'"></div></div>'
     : '';
   const controlMarkup = !ready
     ? '<div class="altar-loader">'+loadingIndicator('제단 준비 중')+'</div>'
