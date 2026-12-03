@@ -266,18 +266,24 @@ function lives(index=0, focus=true) {
   show('lives','<section class="layout">'+heading('봉헌할 삶')+'<p class="lede">한 사람을 선택해, 장식에 남은 삶을 살펴보세요.</p><div class="two-columns"><div>'+list(people,person,'person')+button('shuffle','다른 인물 보기')+'</div><article class="detail"><h2>'+html(person.name)+'</h2><p class="meta">'+meta(person)+'</p>'+story(person)+button('ornament','이 삶의 장식 보기','primary')+'</article></div></section>',{focus});
   if (!focus) app.querySelector('[data-index="'+index+'"]')?.focus({preventScroll:true});
 }
-function design() {
-  show('ornament','<section class="layout">'+heading(html(person.name)+'의 식물장식')+'<div class="two-columns ornament-layout"><article class="detail"><p class="meta">'+meta(person)+'</p><p>삶에 쌓인 여섯 동작이 나이테를 따라 자랐습니다.</p>'+axisInfo(person)+story(person)+actions(button('altar','제단으로','primary'),button('back','인물 목록'))+'</article><figure class="ornament-viewer" data-ornament-viewer>'+radialGuide+'<div data-ornament></div><figcaption>드래그하여 장식을 360도로 돌려보고, 스크롤하여 확대 또는 축소할 수 있습니다.</figcaption></figure></div></section>');
-  draw(person,false);
+function ornamentViewerMarkup(extraClass='') {
+  return '<figure class="ornament-viewer'+extraClass+'" data-ornament-viewer>'+radialGuide+'<div data-ornament></div><figcaption>드래그하여 장식을 360도로 돌려보고, 스크롤하여 확대 또는 축소할 수 있습니다.</figcaption></figure>';
+}
+function mountOrnamentViewer(profile) {
+  void draw(profile,false);
   const host=app.querySelector('[data-ornament-viewer]');
-  void createOrnamentViewer(host,person).then(viewer=>{
+  void createOrnamentViewer(host,profile).then(viewer=>{
     if (host.isConnected) {
       ornamentViewer=viewer;
       const selected=app.querySelector('[data-axis][aria-pressed="true"]');
       if (selected) viewer.highlight(Number(selected.dataset.axis));
     }
     else viewer.dispose();
-  }).catch(()=>notice('3D 장식을 불러오지 못해 기본 장식으로 표시합니다.'));
+  }).catch(()=>{if (host.isConnected) notice('3D 장식을 불러오지 못해 기본 장식으로 표시합니다.');});
+}
+function design() {
+  show('ornament','<section class="layout">'+heading(html(person.name)+'의 식물장식')+'<div class="two-columns ornament-layout"><article class="detail"><p class="meta">'+meta(person)+'</p><p>삶에 쌓인 여섯 동작이 나이테를 따라 자랐습니다.</p>'+axisInfo(person)+story(person)+actions(button('altar','제단으로','primary'),button('back','인물 목록'))+'</article>'+ornamentViewerMarkup()+'</div></section>');
+  mountOrnamentViewer(person);
   void engine().then(w => w.warmupAltar()).catch(() => {});
 }
 function altar(ready=false, focus=true) {
@@ -557,10 +563,10 @@ function archive(index,focus=true) {
   const selected = records[index]?.person.id ?? location.hash.slice(1);
   loadArchive();
   const record = records.find(item=>item.person.id===selected) ?? records[0];
-  const detail = record ? '<div class="two-columns"><div>'+list(records.map(item=>item.person),record.person,'record')+'</div><article class="detail"><h2>'+html(record.person.name)+'</h2><p class="meta">'+meta(record.person)+'</p><p class="meta">봉헌일 '+html(new Date(record.date).toLocaleDateString('ko-KR'))+'</p><p class="meta">봉헌자: '+(record.officiant?'관리자 '+html(record.officiant):'미기록')+'</p>'+'<div class="archive-ornament" data-ornament></div>'+axisInfo(record.person)+story(record.person)+'</article></div>' : '<div class="empty"><h2>아직 봉헌한 삶이 없습니다</h2><p class="lede">첫 봉헌을 마치면 생애와 식물장식이 여기에 남습니다.</p>'+actions('<a class="primary" href="./#lives">봉헌할 삶 살펴보기</a>')+'</div>';
+  const detail = record ? '<div class="two-columns"><div>'+list(records.map(item=>item.person),record.person,'record')+'</div><article class="detail"><h2>'+html(record.person.name)+'</h2><p class="meta">'+meta(record.person)+'</p><p class="meta">봉헌일 '+html(new Date(record.date).toLocaleDateString('ko-KR'))+'</p><p class="meta">봉헌자: '+(record.officiant?'관리자 '+html(record.officiant):'미기록')+'</p>'+ornamentViewerMarkup(' archive-ornament')+axisInfo(record.person)+story(record.person)+'</article></div>' : '<div class="empty"><h2>아직 봉헌한 삶이 없습니다</h2><p class="lede">첫 봉헌을 마치면 생애와 식물장식이 여기에 남습니다.</p>'+actions('<a class="primary" href="./#lives">봉헌할 삶 살펴보기</a>')+'</div>';
   show('archive','<section class="layout">'+heading('세계수 앞 제단','봉헌 기록')+'<p class="lede">이 기기에서 봉헌한 인물의 생애와 식물장식입니다.</p>'+detail+'</section>',{focus});
   app.querySelector('.layout').insertAdjacentHTML('beforeend','<footer class="music-credit"><span>음악 · Scott Buckley</span><a href="https://www.scottbuckley.com.au/library/aurora/">Aurora</a><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></footer>');
-  if(record){person=record.person;draw(person);}
+  if(record){person=record.person;mountOrnamentViewer(person);}
   if(!focus)app.querySelector('[data-index="'+index+'"]')?.focus({preventScroll:true});
 }
 function openLifes() {
