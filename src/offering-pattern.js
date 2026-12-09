@@ -2,48 +2,77 @@ import {axes} from './life.js?v=16';
 import {motifGroups} from './offering-pattern-candidates.js';
 
 const motifIds = new Set(motifGroups.flat());
-const recentMotifs = new Map();
+const sheetAxes = [0,4,2,5,1,3];
+const finalMotifs = new Map(sheetAxes.flatMap((axis,row)=>
+  [1,2,3].map(stage=>['final-'+row+'-'+stage, axes[axis]+' '+stage+'단계'])
+));
 const limit = 16;
 
 const path = motif => './public/assets/offering-patterns/'+motif+'.webp';
 
 function valid(layers) {
   return Array.isArray(layers) ? layers.slice(0,limit).filter(layer =>
-    (motifIds.has(layer?.motif) || (Number.isInteger(layer?.motif) && layer.motif>=0 && layer.motif<9)) &&
+    (finalMotifs.has(layer?.motif) || motifIds.has(layer?.motif) || (Number.isInteger(layer?.motif) && layer.motif>=0 && layer.motif<9)) &&
     Number.isInteger(layer.angle) && layer.angle>=0 && layer.angle<360) : [];
 }
 
-export function patternLayers(layers) {
-  return valid(layers).map(({motif,angle})=>'<img src="'+path(motif)+'" alt="" style="--turn:'+angle+'deg">').join('');
+function isFinalSet(layers) {
+  return layers.length===6 && layers.every((layer,row)=>
+    finalMotifs.has(layer.motif) && layer.motif.startsWith('final-'+row+'-')
+  );
 }
 
-export function pickOfferingPattern(growth, random=Math.random, previousByAxis=new Map()) {
-  const highest=Math.max(...growth);
-  const ties=motifGroups.map((_,axis)=>axis).filter(axis=>growth[axis]===highest);
-  const axis=ties[Math.floor(random()*ties.length)] ?? 0;
-  const candidates=motifGroups[axis];
-  const previous=previousByAxis.get(axis);
-  const available=candidates.length>1 ? candidates.filter(motif=>motif!==previous) : candidates;
-  return {axis,candidates,motif:available[Math.floor(random()*available.length)]};
+export function patternLayers(layers, growth) {
+  const entries=valid(layers);
+  const interactive=Boolean(growth) && isFinalSet(entries);
+  const images=entries.map(({motif,angle},row)=>{
+    const label=finalMotifs.get(motif) ?? '';
+    const image='<img src="'+path(motif)+'" alt="'+(interactive ? '' : label)+'" style="--turn:'+angle+'deg">';
+    if (!interactive) return image;
+    const detail=axes[sheetAxes[row]]+' · '+Number(growth[sheetAxes[row]]).toFixed(1)+' · '+motif.at(-1)+'단계';
+    return '<button type="button" class="pattern-tile" aria-label="'+detail+' 문양 봉헌하기">'
+      +image+'<span class="pattern-detail" aria-hidden="true">'+detail+'</span></button>';
+  }).join('');
+  return isFinalSet(entries) ? '<div class="pattern-set">'+images+'</div>' : images;
+}
+
+export function pickOfferingPatterns(growth) {
+  return sheetAxes.map((axis,row)=>{
+    const value=growth[axis];
+    const stage=value>=2.4 ? 3 : value>=1 ? 2 : 1;
+    return {motif:'final-'+row+'-'+stage,angle:0};
+  });
+}
+
+function patternCell(size,index,grid) {
+  if (!grid) return {x:0,y:0,side:size};
+  const side=size/3;
+  return {x:(index%3)*side,y:size/6+Math.floor(index/3)*side,side};
 }
 
 export function patternEditorMarkup() {
   return '<div class="offering-pattern" hidden><div class="pattern-dial" role="group" aria-label="봉헌 문양"></div><p class="pattern-status" role="status"></p></div>';
 }
 
-async function drawPatternStrokes(dial, motif) {
-  const timingImage=new Image();
-  timingImage.src=path(motif).replace('.webp','-trace.png');
-  await timingImage.decode();
+async function drawPatternStrokes(dial, layers) {
+  const timingImages=await Promise.all(layers.map(async ({motif})=>{
+    const image=new Image();
+    image.src=path(motif).replace('.webp','-trace.png');
+    await image.decode();
+    return image;
+  }));
   if (!dial.isConnected) return;
   const canvas=document.createElement('canvas');
   canvas.className='pattern-trace';
-  canvas.width=timingImage.naturalWidth;
-  canvas.height=timingImage.naturalHeight;
+  canvas.width=canvas.height=480;
   const context=canvas.getContext('2d',{willReadFrequently:true});
   if (!context) throw new Error('문양을 그릴 수 없습니다.');
   const {width,height}=canvas;
-  context.drawImage(timingImage,0,0);
+  const grid=isFinalSet(layers);
+  timingImages.forEach((image,index)=>{
+    const {x,y,side}=patternCell(width,index,grid);
+    context.drawImage(image,x,y,side,side);
+  });
   const timing=context.getImageData(0,0,width,height).data;
   const frame=context.createImageData(width,height);
   dial.append(canvas);
@@ -175,23 +204,17 @@ async function riseFromOrnament(host) {
 export function mountPattern(host, initial, growth, onChange) {
   const dial=host.querySelector('.pattern-dial');
   const status=host.querySelector('.pattern-status');
-  const existing=valid(initial).at(-1);
-  const tile=motif=>patternLayers([{motif,angle:0}]);
-  const grid=candidates=>{
-    dial.classList.add('has-candidates');
-    dial.innerHTML='<div class="pattern-candidates">'+candidates.map(tile).join('')+'</div>';
-  };
-  if (existing) {
-    dial.innerHTML=patternLayers([existing]);
+  const existing=valid(initial);
+  if (existing.length) {
+    dial.innerHTML=patternLayers(existing,growth);
     dial.classList.add('is-drawn','is-raised');
   }
 
   let started=false;
   return async function startSelection(){
-    if (existing || started) return;
+    if (existing.length || started) return;
     started=true;
-    const {axis,candidates,motif}=pickOfferingPattern(growth,Math.random,recentMotifs);
-    recentMotifs.set(axis,motif);
+    const pattern=pickOfferingPatterns(growth);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const motion=(element,frames,duration)=>reduced || !element?.animate
       ? Promise.resolve()
@@ -200,34 +223,21 @@ export function mountPattern(host, initial, growth, onChange) {
       await riseFromOrnament(host);
       if (!host.isConnected) return;
     }
-    const selectionSlowdown=2.5;
-    grid(motifGroups.map(group=>group[0]));
-    status.textContent='이 삶에 어울리는 문양을 찾고 있습니다.';
-    await motion(dial,[{opacity:0},{opacity:1,offset:.35},{opacity:1}],1200*selectionSlowdown);
-    if (!host.isConnected) return;
-    await Promise.all([...dial.querySelectorAll('img')].map((image,index)=>motion(image,
-      index===axis ? [{opacity:1},{opacity:1}] : [{opacity:1},{opacity:0}],650*selectionSlowdown)));
-    if (!host.isConnected) return;
-    status.textContent=axes[axis]+' '+Number(growth[axis]).toFixed(1);
-    grid(candidates);
-    await motion(dial.firstElementChild,[{opacity:0},{opacity:1}],750*selectionSlowdown);
-    if (!host.isConnected) return;
-    await Promise.all([...dial.querySelectorAll('img')].map((image,index)=>motion(image,
-      candidates[index]===motif ? [{opacity:1},{opacity:1}] : [{opacity:1},{opacity:0}],650*selectionSlowdown)));
-    if (!host.isConnected) return;
-    const pattern=[{motif,angle:0}];
-    dial.classList.remove('has-candidates');
-    dial.innerHTML=patternLayers(pattern);
     dial.classList.add('is-raised','is-tracing');
     status.textContent=reduced?'':'빛을 중심에서 바깥으로 당겨 문양을 펼치세요.';
     if (!reduced) {
-      await drawPatternStrokes(dial,motif).catch(async ()=>{
+      try {
+        await drawPatternStrokes(dial,pattern);
+      } catch {
+        if (!host.isConnected) return;
+        dial.innerHTML=patternLayers(pattern);
         dial.classList.remove('is-tracing');
         status.textContent='문양이 피어나는 중…';
-        await motion(dial.querySelector('img'),[{opacity:0},{opacity:1}],7600);
-      });
+        await motion(dial.querySelector('.pattern-set'),[{opacity:0},{opacity:1}],7600);
+      }
     }
     if (!host.isConnected) return;
+    dial.innerHTML=patternLayers(pattern,growth);
     dial.classList.remove('is-tracing');
     dial.classList.add('is-drawn','is-resonating');
     status.textContent='';
@@ -252,10 +262,15 @@ export async function dissolvePattern(host, layers) {
       return [motif,image];
     })));
     if (!dial.isConnected) return;
-    for (const {motif,angle} of layers) {
-      ctx.save(); ctx.translate(size/2,size/2); ctx.rotate(angle*Math.PI/180);
-      ctx.drawImage(images.get(motif),-size/2,-size/2,size,size); ctx.restore();
-    }
+    const grid=isFinalSet(layers);
+    layers.forEach(({motif,angle},index)=>{
+      const {x,y,side}=patternCell(size,index,grid);
+      ctx.save();
+      ctx.translate(x+side/2,y+side/2);
+      ctx.rotate(angle*Math.PI/180);
+      ctx.drawImage(images.get(motif),-side/2,-side/2,side,side);
+      ctx.restore();
+    });
     const pixels=ctx.getImageData(0,0,size,size).data;
     const motes=[];
     for(let y=2;y<size;y+=3) for(let x=2;x<size;x+=3) {

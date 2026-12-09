@@ -527,15 +527,29 @@ body.interior #veil{background:linear-gradient(90deg,#10150de3,#10150dbd 58%,#10
 body[data-view="journey"] #world canvas{cursor:grab}
 body[data-view="journey"] #world canvas:active{cursor:grabbing}
 
-.pattern-candidates{
-  position:absolute;inset:5%;display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(54px,25%),1fr));grid-auto-rows:minmax(0,1fr);
-  gap:4px;align-items:center;justify-items:center;
+.pattern-set{
+  position:absolute;inset:16.6667% 0;display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));
 }
-.pattern-dial.has-candidates{width:min(50svh,80vw)}
-.pattern-candidates img{position:static;min-width:0;min-height:0;opacity:1}
+.pattern-set img{position:static;min-width:0;min-height:0;opacity:1}
+.pattern-dial .pattern-tile{
+  position:relative;min-width:0;min-height:0;padding:0;
+  border:0;background:transparent;color:#fff4ce;pointer-events:auto;
+}
+.pattern-dial .pattern-tile::before{content:none}
+.pattern-tile:is(:hover,:focus-visible){z-index:1}
+.pattern-tile:is(:hover,:focus-visible) img{filter:drop-shadow(0 0 7px #fff0af)}
+.pattern-detail{
+  position:absolute;left:50%;top:94%;translate:-50% 0;
+  padding:.28em .55em;background:#1b2119f2;
+  font-size:clamp(11px,1vi,16px);line-height:1.35;white-space:nowrap;
+  visibility:hidden;pointer-events:none;
+}
+.pattern-tile:is(:hover,:focus-visible) .pattern-detail{visibility:visible}
+.offering-pattern.is-offering .pattern-tile .pattern-detail{visibility:hidden}
 .pattern-status:empty{display:none}
 .certificate-pattern{width:55%;margin:0 auto}
+.certificate-pattern.is-selected{width:100%}
 body.immersive-descent :is(.masthead,#status){visibility:hidden}
 body.immersive-descent #world canvas:focus-visible{outline:none}
 

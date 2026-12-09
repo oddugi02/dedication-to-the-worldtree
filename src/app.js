@@ -1,5 +1,5 @@
 import {createRitualAudio} from './ritual-audio.js?v=9';
-import {patternEditorMarkup, mountPattern, dissolvePattern, patternLayers} from './offering-pattern.js?v=13';
+import {patternEditorMarkup, mountPattern, dissolvePattern, patternLayers} from './offering-pattern.js?v=15';
 import {prayerLines, prayerGlyph} from './plant-prayer.js?v=5';
 import {life, axes, advance, archiveEntry} from './life.js?v=16';
 import {ornament, loadingOrnament, axisButtons, driftingSilhouettes} from './ornament.js?v=10';
@@ -319,12 +319,20 @@ function altar(ready=false, focus=true) {
     const showOfficiant=()=>{
       namePanel.hidden=false;
       submit.disabled=false;
-      const patternAction=document.createElement('button');
-      patternAction.type='button';
-      patternAction.className='pattern-offer';
-      patternAction.setAttribute('aria-label','완성된 문양 봉헌하기');
-      patternAction.addEventListener('click',()=>submit.click());
-      editor.querySelector('.pattern-dial').append(patternAction);
+      const dial=editor.querySelector('.pattern-dial');
+      const tiles=dial.querySelectorAll('.pattern-tile');
+      if (tiles.length) {
+        tiles.forEach((tile,index)=>{
+          tile.addEventListener('click',()=>offerFromAltar(submit,offeringPattern[index]));
+        });
+      } else {
+        const patternAction=document.createElement('button');
+        patternAction.type='button';
+        patternAction.className='pattern-offer';
+        patternAction.setAttribute('aria-label','완성된 문양 봉헌하기');
+        patternAction.addEventListener('click',()=>submit.click());
+        dial.append(patternAction);
+      }
       app.querySelector('.altar-ritual .scene-overlay > p').textContent='이름을 남긴 뒤 빛나는 문양을 누르세요.';
     };
     const enableOffering = () => {
@@ -483,7 +491,7 @@ async function bloomPrayer() {
   altar(true,false);
 }
 
-function ritual(action, officiant='') {
+function ritual(action, officiant='', selectedPattern) {
   if(view!=='altar'||(action==='offer'&&!officiant))return;
   if (action==='place' && !prayerDone) return;
   const next = advance(stage,action);
@@ -496,6 +504,7 @@ function ritual(action, officiant='') {
   records=archiveEntry(records,person,new Date().toISOString(),officiant);
   const record=records.find(entry=>entry.person.id===person.id);
   record.pattern ??= offeringPattern;
+  if (selectedPattern) record.selectedPattern=selectedPattern;
   germinationDeadline(record);
   save(entryPrefix+person.id,record);
   remember();
@@ -533,7 +542,8 @@ function showGerminationCountdown(deadline) {
 function ending() {
   const record=records.find(entry=>entry.person.id===person.id);
   const profile=record?.person ?? person;
-  const pattern=patternLayers(record?.pattern);
+  const selectedPattern=record?.selectedPattern;
+  const pattern=patternLayers(selectedPattern ? [selectedPattern] : record?.pattern);
   const summary=profile.story?.[2] ?? profile.story?.[0] ?? '';
   const date=record?.date?new Date(record.date).toLocaleDateString('ko-KR'):'미기록';
   const officiant=record?.officiant?'관리자 '+record.officiant:'미기록';
@@ -543,7 +553,7 @@ function ending() {
     <p>${html(person.name)}의 식물장식을 세계수에 봉헌했습니다.</p>
     <div class="certificate-life">
       <div class="certificate-illustration" role="img" aria-label="${html(profile.name)}의 식물장식 실루엣${pattern?'과 봉헌 문양':''}">
-        <div aria-hidden="true">${ornament(profile,false)}${pattern ? '<div class="certificate-pattern">'+pattern+'</div>' : ''}</div>
+        <div aria-hidden="true">${ornament(profile,false)}${pattern ? '<div class="certificate-pattern'+(selectedPattern ? ' is-selected' : '')+'">'+pattern+'</div>' : ''}</div>
       </div>
       <div><h3>삶의 요약</h3><p class="certificate-meta">${meta(profile)}</p><p>${html(summary)}</p></div>
     </div>
@@ -582,10 +592,11 @@ function resume() {
   ({person,stage,segment}=checkpoint);
   prayerDone=Boolean(checkpoint.prayerDone);
   offeringPattern=checkpoint.offeringPattern ?? [];
+  if (stage===2 && !offeringPattern.every(layer=>layer.motif?.startsWith?.('final-'))) offeringPattern=[];
   if(stage===3)void startJourney();
   else void enterAltar();
 }
-function offerFromAltar(ornamentControl) {
+function offerFromAltar(ornamentControl, selectedPattern) {
   if (view!=='altar' || stage!==2 || ornamentControl.disabled || !offeringPattern.length) return;
   const input=app.querySelector('#officiant-name');
   const name=input.value.trim();
@@ -595,15 +606,20 @@ function offerFromAltar(ornamentControl) {
     app.querySelector('.altar-ritual .scene-overlay > p').textContent='봉헌자 이름을 먼저 적어 주세요.';
     return;
   }
-  ornamentControl.disabled=true;
   const editor=app.querySelector('.offering-pattern');
+  const firstTile=editor.querySelector('.pattern-tile');
+  if (firstTile && !selectedPattern) {
+    firstTile.focus();
+    return;
+  }
+  ornamentControl.disabled=true;
   editor.inert=true;
   editor.classList.add('is-offering');
   input.readOnly=true;
   void dissolvePattern(editor,offeringPattern).finally(()=>{
     if (!ornamentControl.isConnected) return;
     ornamentControl.disabled=false;
-    ritual('offer',name);
+    ritual('offer',name,selectedPattern);
   });
 }
 const soundToggle=document.querySelector('#sound-toggle');
