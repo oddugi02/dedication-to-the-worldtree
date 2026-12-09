@@ -162,9 +162,9 @@ body.home-awakened :is(.masthead,.hero-copy,.hero-bottom){animation:home-copy-re
 body:not([data-view]) .masthead,.home-awakening :is(.masthead,.hero-copy,.hero-bottom){visibility:hidden;opacity:0}
 @keyframes home-copy-reveal{from{opacity:0}to{opacity:1}}
 .home-awakened .home-intro{pointer-events:none}
-.home-awakened .intro-wheel{transform:translate(33vw,0) scale(.272)}
+.home-awakened .intro-wheel{transform:translate(28vw,0) scale(.544)}
 @media(min-width:1500px){
-  .home-awakened .intro-wheel{transform:translate(32vw,0) scale(.336)}
+  .home-awakened .intro-wheel{transform:translate(28vw,0) scale(.672)}
 }
 .home-awakened .intro-wheel [data-intro-axis]{display:none}
 .home-awakened :is(.intro-graph,.intro-models){animation:home-ornament-drift 7s 2s ease-in-out infinite}
@@ -173,7 +173,7 @@ body:not([data-view]) .masthead,.home-awakening :is(.masthead,.hero-copy,.hero-b
   50%{transform:translate(-12px,-22px) rotate(4deg)}
 }
 @media(max-width:690px){
-  .home-awakened .intro-wheel{transform:translate(28vw,-22svh) scale(.42)}
+  .home-awakened .intro-wheel{transform:translate(13vw,-24svh) scale(.84)}
 }
 .home-awakened .intro-wheel{translate:var(--drag-x,0px) var(--drag-y,0px)}
 .home-offer{
@@ -253,6 +253,7 @@ body:not([data-view]) .masthead,.home-awakening :is(.masthead,.hero-copy,.hero-b
 .dome-map-status .loading-count{margin-top:-12px}
 body[data-view="map"] #backdrop{opacity:0}
 body[data-view="map"] #veil{background:linear-gradient(0deg,#101510bd,transparent 30%,transparent 81%,#10151075)}
+body[data-view="home"] :is(.masthead nav,.hero-bottom,.offering-link){font-size:var(--body-type)}
 .hero-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line);padding-top:17px;color:var(--muted);font-size:var(--caption-type);gap:16px}
 body[data-view="home"] #backdrop{transform:scale(1.045) translate3d(calc(var(--parallax-x)*-18px),calc(var(--parallax-y)*-13px),0)}
 body[data-view="home"] #veil::after{opacity:1}
