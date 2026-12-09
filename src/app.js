@@ -97,7 +97,7 @@ function linkedLife(query) {
 
 const heading = title => '<h1>'+title+'</h1>';
 const actions = (...items) => '<div class="actions">'+items.join('')+'</div>';
-const loadingIndicator = message => '<div class="ornament-loader">'+loadingOrnament()+'</div><p class="loading-count" role="status">'+html(message)+'</p>';
+const loadingIndicator = (message, hidden=false) => '<div class="ornament-loader">'+loadingOrnament()+'</div><p class="loading-count'+(hidden?' visually-hidden':'')+'" role="status">'+html(message)+'</p>';
 function list(items, selected, action) {
   return '<div class="list">'+items.map((p,i)=>'<button type="button" data-action="'+action+'" data-index="'+i+'" aria-pressed="'+(p.id===selected?.id)+'"><strong>'+html(p.name)+'</strong><small>'+meta(p)+'</small></button>').join('')+'</div>';
 }
@@ -296,7 +296,7 @@ function altar(ready=false, focus=true) {
     ? '<div class="officiant-form" hidden><label for="officiant-name">봉헌자 이름</label><div><span>관리자</span><input id="officiant-name" type="text" required autocomplete="off" spellcheck="false" maxlength="40" placeholder="이름 입력" value="'+html(name)+'"></div></div>'
     : '';
   const controlMarkup = !ready
-    ? '<div class="altar-loader">'+loadingIndicator('제단 준비 중')+'</div>'
+    ? '<div class="altar-loader">'+loadingIndicator('제단 준비 중',true)+'</div>'
     : stage===2
     ? '<button type="button" class="altar-target placed" data-action="offer" aria-label="제단 위 장식 봉헌하기" disabled><span data-ornament></span></button>'
     : '<button type="button" data-action="'+action+'" class="altar-target '+(stage===1?'held':'')+'" aria-label="'+label+'"><span class="altar-model"><span data-ornament></span></span></button>';
@@ -333,7 +333,13 @@ function altar(ready=false, focus=true) {
         patternAction.addEventListener('click',()=>submit.click());
         dial.append(patternAction);
       }
-      app.querySelector('.altar-ritual .scene-overlay > p').textContent='이름을 남긴 뒤 빛나는 문양을 누르세요.';
+      const input=namePanel.querySelector('input');
+      const prompt=app.querySelector('.altar-ritual .scene-overlay > p');
+      const updatePrompt=()=>{
+        prompt.textContent=input.value.trim() ? '봉헌할 문양을 하나 선택하세요.' : '봉헌자 이름을 먼저 적어 주세요.';
+      };
+      input.addEventListener('input',updatePrompt);
+      updatePrompt();
     };
     const enableOffering = () => {
       if (!editor.isConnected) return;
@@ -380,12 +386,12 @@ async function engine() {
   enginePromise ??= import('./scene.js?v=26').then(({createWorld}) => {
     world = createWorld(document.querySelector('#world'),{
       ready(){ if (view==='altar' && stage<3) { notice(); altar(true,false); } },
-      loading(name){ const index=scenes.indexOf(name); if(index>=0)segment=index; notice('다음 공간을 불러오는 중입니다.'); },
+      loading(name){ const index=scenes.indexOf(name); if(index>=0)segment=index; notice(); },
       assetProgress(loaded,total){
         const message='공간 준비 중 · '+loaded+' / '+total;
         const count=app.querySelector('.loading-count');
         if(count) {count.textContent=message;notice();}
-        else if(view==='altar') notice(message);
+        
       },
       scene(step,index,shotIndex){ segment=index; remember(); notice(); journey(step,shotIndex); },
       error:errorView,
@@ -397,7 +403,7 @@ async function engine() {
 }
 async function enterAltar() {
   retry = enterAltar;
-  remember(); altar(); notice('제단을 불러오는 중입니다.');
+  remember(); altar(); notice();
   try { const w=await engine(); if(view==='altar')await w.altar(); }
   catch (error) { if(view==='altar')errorView(error); }
 }
@@ -406,7 +412,7 @@ async function startJourney() {
   const record = person;
   const chapter = Math.min(segment, scenes.length - 1);
   const wasAtAltar = view==='altar' && document.body.classList.contains('scene-3d');
-  show('loading','<section class="scene-overlay loading-state"><h2>세계수 안으로</h2><p>잠시 후 장식의 시점으로 이동합니다.</p>'+loadingIndicator('공간을 준비하고 있습니다.')+button('back-design','돌아가기')+'</section>',{scene:wasAtAltar,background:'altar'});
+  show('loading','<section class="scene-overlay loading-state"><h2>세계수 안으로</h2><p>잠시 후 장식의 시점으로 이동합니다.</p>'+loadingIndicator('공간을 준비하고 있습니다.',true)+button('back-design','돌아가기')+'</section>',{scene:wasAtAltar,background:'altar'});
   try {
     const w=await engine();
     const surface=chapter===0 ? await altarRepresentation(record) : undefined;
@@ -573,7 +579,7 @@ function archive(index,focus=true) {
   const selected = records[index]?.person.id ?? location.hash.slice(1);
   loadArchive();
   const record = records.find(item=>item.person.id===selected) ?? records[0];
-  const detail = record ? '<div class="two-columns"><div>'+list(records.map(item=>item.person),record.person,'record')+'</div><article class="detail"><h2>'+html(record.person.name)+'</h2><p class="meta">'+meta(record.person)+'</p><p class="meta">봉헌일 '+html(new Date(record.date).toLocaleDateString('ko-KR'))+'</p><p class="meta">봉헌자: '+(record.officiant?'관리자 '+html(record.officiant):'미기록')+'</p>'+ornamentViewerMarkup(' archive-ornament')+axisInfo(record.person)+story(record.person)+'</article></div>' : '<div class="empty"><h2>아직 봉헌한 삶이 없습니다</h2><p class="lede">첫 봉헌을 마치면 생애와 식물장식이 여기에 남습니다.</p>'+actions('<a class="primary" href="./#lives">봉헌할 삶 살펴보기</a>')+'</div>';
+  const detail = record ? '<div class="two-columns archive-grid"><div class="archive-list">'+list(records.map(item=>item.person),record.person,'record')+'</div><article class="detail"><h2>'+html(record.person.name)+'</h2><p class="meta">'+meta(record.person)+'</p><p class="meta">봉헌일 '+html(new Date(record.date).toLocaleDateString('ko-KR'))+'</p><p class="meta">봉헌자: '+(record.officiant?'관리자 '+html(record.officiant):'미기록')+'</p>'+axisInfo(record.person)+story(record.person)+'</article>'+ornamentViewerMarkup(' archive-ornament')+'</div>' : '<div class="empty"><h2>아직 봉헌한 삶이 없습니다</h2><p class="lede">첫 봉헌을 마치면 생애와 식물장식이 여기에 남습니다.</p>'+actions('<a class="primary" href="./#lives">봉헌할 삶 살펴보기</a>')+'</div>';
   show('archive','<section class="layout">'+heading('세계수 앞 제단','봉헌 기록')+'<p class="lede">이 기기에서 봉헌한 인물의 생애와 식물장식입니다.</p>'+detail+'</section>',{focus});
   app.querySelector('.layout').insertAdjacentHTML('beforeend','<footer class="music-credit"><span>음악 · Scott Buckley</span><a href="https://www.scottbuckley.com.au/library/aurora/">Aurora</a><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></footer>');
   if(record){person=record.person;mountOrnamentViewer(person);}
