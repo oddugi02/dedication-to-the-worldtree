@@ -630,3 +630,75 @@ nav{align-items:center}
   width:min(64vw,360px);height:min(45svh,380px);
   transform:translate(-50%,-96%);pointer-events:none;mix-blend-mode:screen
 }
+
+/* Scale from the approved 2056 × 1193 desktop layout. */
+@media (min-width: 1200px) and (min-height: 650px) {
+  :root {
+    --desktop-unit: max(.72px, min(.04864vw, .08382svh));
+    --title: calc(99 * var(--desktop-unit));
+    --scene-title: calc(62 * var(--desktop-unit));
+    --body-type: calc(28 * var(--desktop-unit));
+    --caption-type: calc(22 * var(--desktop-unit));
+    --section-space: calc(64 * var(--desktop-unit));
+    --column-gap: calc(72 * var(--desktop-unit));
+    --page-bottom: calc(72 * var(--desktop-unit));
+    --gutter: calc(92 * var(--desktop-unit));
+    --space-1: calc(8 * var(--desktop-unit));
+    --space-2: calc(16 * var(--desktop-unit));
+    --space-3: calc(24 * var(--desktop-unit));
+    --logo-size: calc(72 * var(--desktop-unit));
+    --header-height: calc(var(--logo-size) + 12 * var(--desktop-unit));
+  }
+
+  nav {font-size: max(13px, calc(17.5 * var(--desktop-unit)))}
+  body[data-view="home"] {
+    --body-type: max(16px, calc(16 * var(--desktop-unit)));
+    --caption-type: max(14px, calc(14 * var(--desktop-unit)));
+    --logo-size: calc(49 * var(--desktop-unit));
+    --header-height: calc(var(--logo-size) + 12 * var(--desktop-unit));
+  }
+  .hero h1 {font-size: calc(66 * var(--desktop-unit))}
+  .hero .description {margin-block: calc(51 * var(--desktop-unit)) calc(34 * var(--desktop-unit))}
+  .offering-link {font-size: calc(16 * var(--desktop-unit))}
+  .intro-wheel {width: min(85vw, 78svh, calc(740 * var(--desktop-unit)))}
+
+  body:is([data-view="lives"], [data-view="ornament"]) .layout {
+    --title: calc(72 * var(--desktop-unit));
+    --scene-title: calc(48 * var(--desktop-unit));
+    --caption-type: max(14px, calc(18 * var(--desktop-unit)));
+    --section-space: calc(42 * var(--desktop-unit));
+    --column-gap: calc(53 * var(--desktop-unit));
+    max-inline-size: calc(1800 * var(--desktop-unit));
+    font-size: max(16px, calc(21.5 * var(--desktop-unit)));
+  }
+  body[data-view="lives"] .two-columns {max-inline-size: calc(1480 * var(--desktop-unit))}
+  body[data-view="lives"] .list button {padding-block: calc(12 * var(--desktop-unit))}
+  .axes button, .list button {min-block-size: max(44px, calc(44 * var(--desktop-unit)))}
+  body[data-view="ornament"] .ornament-layout .ornament-viewer {
+    width: min(100%, 62svh, calc(760 * var(--desktop-unit)));
+  }
+  .archive-ornament {max-width: calc(340 * var(--desktop-unit))}
+
+  .altar-target {width: min(68vw, 50svh, calc(525 * var(--desktop-unit)))}
+  .altar-target.placed {width: min(58vw, 42svh, calc(350 * var(--desktop-unit)))}
+  .altar-ritual .scene-overlay {
+    --scene-title: calc(46 * var(--desktop-unit));
+    --caption-type: max(14px, calc(17 * var(--desktop-unit)));
+    font-size: calc(19.5 * var(--desktop-unit));
+  }
+  .officiant-form {width: min(100%, calc(360 * var(--desktop-unit)))}
+  .officiant-form input {min-height: max(44px, calc(44 * var(--desktop-unit)))}
+  .pattern-detail {font-size: calc(16 * var(--desktop-unit))}
+  .offering-result {width: min(100%, calc(490 * var(--desktop-unit)))}
+  .offering-result > .actions {font-size: calc(16.5 * var(--desktop-unit))}
+  .offering-certificate {
+    --certificate-detail-size: max(13px, calc(17 * var(--desktop-unit)));
+    width: min(100%, calc(450 * var(--desktop-unit)));
+    min-height: min(72svh, calc(530 * var(--desktop-unit)));
+    padding-block: clamp(calc(65 * var(--desktop-unit)), 20%, calc(96 * var(--desktop-unit)))
+      clamp(calc(48 * var(--desktop-unit)), 14%, calc(68 * var(--desktop-unit)));
+  }
+  .offering-certificate h2 {font-size: calc(36 * var(--desktop-unit))}
+  .offering-certificate > p {font-size: max(14px, calc(18 * var(--desktop-unit)))}
+  .certificate-close {font-size: calc(24 * var(--desktop-unit))}
+}
