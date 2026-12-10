@@ -478,7 +478,8 @@ body[data-view="journey"] #veil{background:linear-gradient(0deg,#11160ff0,transp
 }
 .prayer-glyph svg [fill="white"],
 .prayer-glyph svg [fill="#ffffff"]{fill:none}
-.prayer-text{font-size:calc(var(--body-type) / 1.6);max-width:min(100%,36em);margin:0;line-height:1.65;word-break:keep-all;white-space:pre-line}
+.altar-prayer :is(.prayer-text,.prayer-status){font-size:calc(var(--body-type) / 1.6)}
+.prayer-text{max-width:min(100%,36em);margin:0;line-height:1.65;word-break:keep-all;white-space:pre-line}
 .prayer-status{margin:0}
 .prayer-status:empty{display:none}
 
