@@ -446,7 +446,7 @@ async function bloomPrayer() {
     glyph.style.setProperty('--tallest-stem',stems[0].count);
     status.textContent=live?'':'번역 서버에 연결하지 못해 기본 식물언어 기도를 피웠습니다.';
     if (!reduced) {
-      const moduleDuration=1900;
+      const moduleDuration=1900/1.5;
       let delay=0;
       const soundTimes=new Set();
       const animations=[...glyph.children].map((cell,index)=>{
